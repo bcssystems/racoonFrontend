@@ -1045,3 +1045,17 @@ body {
  .cobranza-progress-track { height:12px; background:#e5e7eb; border-radius:99px; overflow:hidden; }
  .cobranza-progress-bar { height:100%; background:linear-gradient(90deg,#2563eb,#10b981); border-radius:99px; transition:width .35s ease; }
  @media (max-width: 900px) { .cobranza-calendar { grid-template-columns:repeat(7, minmax(135px,1fr)); } }
+.horario-persona-grid {
+  display: grid;
+  grid-template-columns: minmax(120px, 1.2fr) minmax(105px, 1fr) minmax(105px, 1fr) minmax(145px, 1.25fr) minmax(145px, 1.25fr);
+  gap: 0.5rem;
+  align-items: center;
+}
+.horario-persona-grid > * { min-width: 0; }
+.horario-persona-grid .form-control { width: 100%; min-width: 0; }
+.horario-persona-header > div { white-space: nowrap; }
+.horario-persona-row .form-check { white-space: nowrap; }
+@media (max-width: 991.98px) {
+  #personaHorarioEditor { overflow-x: auto; }
+  .horario-persona-grid { min-width: 760px; }
+}
