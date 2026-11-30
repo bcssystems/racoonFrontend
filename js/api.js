@@ -82,12 +82,30 @@ const API = (() => {
     return response.status === 204 ? null : response.json();
   }
 
+  async function downloadPost(endpoint, body, retry = true) {
+    const response = await fetch(`${baseUrl}${endpoint}`, { method: 'POST', credentials: 'include', body: JSON.stringify(body), headers: { 'Content-Type': 'application/json', 'X-XSRF-TOKEN': await csrf() } });
+    if ((response.status === 401 || response.status === 403) && retry) { await refresh(); return downloadPost(endpoint, body, false); }
+    if (!response.ok) throw new Error('No se pudo descargar el archivo');
+    return response.blob();
+  }
+
+  async function download(endpoint, retry = true) {
+    const response = await fetch(`${baseUrl}${endpoint}`, { method: 'GET', credentials: 'include', headers: { Accept: 'application/pdf,application/octet-stream' } });
+    if (response.status === 401 && retry) { await refresh(); return download(endpoint, false); }
+    if (!response.ok) throw new Error('No se pudo descargar el archivo');
+    return response.blob();
+  }
+
+  const horarios = () => request('/horarios');
+  const horarioEmpleado = id => request('/personas/' + encodeURIComponent(id) + '/horario');
+  const guardarHorarioEmpleado = (id, body) => request('/personas/' + encodeURIComponent(id) + '/horario', { method: 'POST', body: JSON.stringify(body) });
+
   return {
     baseUrl, mediaBaseUrl: baseUrl.replace(/\/api\/v1\/?$/, ''), getSession: () => session, setSession,
     cargarCsrf: loadCsrf, cerrarSesion: logout, get: endpoint => request(endpoint),
     post: (endpoint, body) => request(endpoint, { method: 'POST', body: JSON.stringify(body) }),
     put: (endpoint, body) => request(endpoint, { method: 'PUT', body: JSON.stringify(body) }),
     patch: (endpoint, body) => request(endpoint, { method: 'PATCH', body: body ? JSON.stringify(body) : undefined }),
-    del: endpoint => request(endpoint, { method: 'DELETE' }), upload, requestUpload: upload, request,
+    del: endpoint => request(endpoint, { method: 'DELETE' }), upload, downloadPost, download, horarios, horarioEmpleado, guardarHorarioEmpleado, requestUpload: upload, request,
   };
 })();

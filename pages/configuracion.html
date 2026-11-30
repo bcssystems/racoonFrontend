@@ -59,5 +59,16 @@
         <textarea class="form-control" id="cfg-footerTicket" rows="10" maxlength="2000" placeholder="Gracias por su compra.\nPolíticas de garantía Racoon..."></textarea>
       </div>
     </div>
+    <div class="col-12">
+      <div class="panel-card p-3">
+        <h6 class="fw-semibold mb-1"><i class="fas fa-percent me-2" style="color:var(--primary)"></i>Comisiones por venta</h6>
+        <small class="text-muted d-block mb-3">Se generan automáticamente al preparar la nómina, usando la utilidad de ventas completadas.</small>
+        <div class="row g-3">
+          <div class="col-md-4"><label class="form-label small fw-semibold">Porcentaje de comisión (%)</label><input type="number" class="form-control" id="cfg-comisionVentaPorcentaje" min="0" max="100" step="0.01"></div>
+          <div class="col-12"><label class="form-label small fw-semibold">Roles que reciben comisión</label><div id="cfg-comisionVentaRoles" class="row g-2"><small class="text-muted">Cargando roles...</small></div></div>
+          <div class="col-12"><button type="button" class="btn btn-outline-primary btn-sm" id="btnGuardarComisionesVenta">Guardar comisión por venta</button></div>
+        </div>
+      </div>
+    </div>
   </div>
 </div>

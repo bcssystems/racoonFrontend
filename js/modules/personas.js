@@ -15,7 +15,11 @@ function bindEvents() {
   }
   document.getElementById('btnNuevaPersona')?.addEventListener('click', () => abrirModal(null));
   document.getElementById('btnGuardarPersona')?.addEventListener('click', guardarPersona);
+  ['personaNombre', 'personaApellido'].forEach(id => document.getElementById(id)?.addEventListener('input', actualizarUsuarioAutomatico));
+  document.getElementById('personaSueldoSemanal')?.addEventListener('input', actualizarSueldoHoraAutomatico);
+  document.querySelectorAll('.horario-persona-dia input[type="time"]').forEach(input => input.addEventListener('input', actualizarSueldoHoraAutomatico));
   document.getElementById('tablePersonasBody')?.addEventListener('click', handleTableClick);
+  document.getElementById('buscarPersonas')?.addEventListener('input', Utils.debounce(() => cargarPersonas(0), 300));
   document.getElementById('personaPermisosAdicionales')?.addEventListener('change', e => {
     if (e.target.classList.contains('permiso-modulo-check')) seleccionarModuloPermiso(e.target);
   });
@@ -31,6 +35,11 @@ function bindEvents() {
       abrirModal(state.detallePersonaId);
     }
   });
+  document.querySelectorAll('.horario-persona-dia .hp-activo').forEach(check => check.addEventListener('change', () => {
+    const row = check.closest('.horario-persona-dia');
+    row.querySelectorAll('input[type="time"]').forEach(input => { input.disabled = !check.checked; if (!check.checked) input.value = ''; });
+    actualizarSueldoHoraAutomatico();
+  }));
 }
 
 async function cargarRolesYPermisos() {
@@ -65,7 +74,9 @@ async function cargarPersonas(page) {
   state.currentPage = page;
   try {
     const activaParam = state.verInactivas ? '' : '&activa=true';
-    const result = await API.get('/personas?page=' + page + '&size=' + state.pageSize + '&sort=idPersona,DESC' + activaParam);
+    const texto = document.getElementById('buscarPersonas')?.value.trim() || '';
+    const busquedaParam = texto ? '&search=' + encodeURIComponent(texto) : '';
+    const result = await API.get('/personas?page=' + page + '&size=' + state.pageSize + '&sort=idPersona,DESC' + activaParam + busquedaParam);
     state.data = result.content;
     state.totalPages = result.totalPages;
     renderTable();
@@ -78,13 +89,12 @@ function renderTable() {
   if (!tbody) return;
 
   if (!state.data || state.data.length === 0) {
-    tbody.innerHTML = '<tr><td colspan="7"><div class="empty-state"><i class="fas fa-users"></i><p>No hay usuarios</p></div></td></tr>';
+    tbody.innerHTML = '<tr><td colspan="6"><div class="empty-state"><i class="fas fa-users"></i><p>No hay usuarios</p></div></td></tr>';
     return;
   }
 
   tbody.innerHTML = state.data.map(p => `<tr class="${p.activa ? '' : 'inactive-row'}">
     <td>${Utils.esc(p.nombre)} ${Utils.esc(p.apellido)}</td>
-    <td>${Utils.esc(p.telefono || '—')}</td>
     <td>${Utils.esc(p.usuario)}</td>
     <td><span class="badge bg-primary-light text-primary">${p.rol && p.rol.nombre ? Utils.esc(p.rol.nombre) : '-'}</span></td>
     <td>${Utils.formatDate(p.fechaRegistro)}</td>
@@ -159,7 +169,6 @@ function abrirDetallePersona(id) {
   state.detallePersonaId = id;
 
   const info = '<div class="mb-1"><span class="text-muted">Nombre:</span> <strong>' + Utils.esc(p.nombre + ' ' + p.apellido) + '</strong></div>' +
-    '<div class="mb-1"><span class="text-muted">Teléfono:</span> ' + Utils.esc(p.telefono || '—') + '</div>' +
     '<div class="mb-1"><span class="text-muted">Usuario:</span> ' + Utils.esc(p.usuario) + '</div>' +
     '<div class="mb-1"><span class="text-muted">Rol base:</span> ' + Utils.esc(p.rol && p.rol.nombre ? p.rol.nombre : '-') + '</div>' +
     '<div class="mb-1"><span class="text-muted">Registro:</span> ' + (p.fechaRegistro ? Utils.formatDateTime(p.fechaRegistro) : '-') + '</div>' +
@@ -286,12 +295,14 @@ function seleccionarModuloPermiso(moduloCheck) {
   sincronizarChecksModulosPermiso(grupo.closest('#personaPermisosAdicionales'));
 }
 
-function abrirModal(id) {
+async function abrirModal(id) {
+  if (!roles || roles.length === 0) await cargarRolesYPermisos();
   state.editingId = id;
   const modal = new bootstrap.Modal(document.getElementById('personaModal'));
   document.getElementById('personaModalTitle').textContent = id ? 'Editar Usuario' : 'Nuevo Usuario';
   document.getElementById('formPersona').reset();
   document.getElementById('personaId').value = '';
+  document.getElementById('personaUsuario').readOnly = !id;
   cargarSelectRoles();
 
   if (id) {
@@ -299,18 +310,30 @@ function abrirModal(id) {
     if (p) {
       document.getElementById('personaId').value = p.idPersona;
       document.getElementById('personaNombre').value = p.nombre || '';
-      document.getElementById('personaApellido').value = p.apellido || '';
-      document.getElementById('personaTelefono').value = p.telefono || '';
+       document.getElementById('personaApellido').value = p.apellido || '';
+       document.getElementById('personaTelefono').value = p.telefono || '';
       document.getElementById('personaUsuario').value = p.usuario || '';
-      document.getElementById('personaRol').value = p.rol && p.rol.idRol;
-      Utils.updateSearchableOptions('personaRol');
+       const rolSelect = document.getElementById('personaRol');
+       const rolId = p.rol && p.rol.idRol != null ? String(p.rol.idRol) : '';
+       rolSelect.value = rolId;
+       const rolInput = rolSelect.parentElement?.querySelector('.searchable-input');
+       const rolOption = Array.from(rolSelect.options).find(option => option.value === rolId);
+       if (rolInput) rolInput.value = rolOption ? rolOption.textContent : '';
       document.getElementById('personaPassword').required = false;
-      document.getElementById('personaActiva').checked = p.activa !== false;
+       document.getElementById('personaActiva').checked = p.activa !== false;
+       document.getElementById('personaSueldoSemanal').value = p.sueldoSemanal ?? '';
+       document.getElementById('personaSueldoHora').value = p.sueldoHora ?? '';
+       limpiarEditorHorario();
+       actualizarSueldoHoraAutomatico();
+       try { const assignment = await API.horarioEmpleado(id); cargarEditorHorario(assignment?.horario); } catch (_) {}
       renderPermisosAdicionales(p.rol ? p.rol.idRol : null, p.permisosAdicionales || []);
     }
   } else {
     document.getElementById('personaPassword').required = true;
     document.getElementById('personaActiva').checked = true;
+    document.getElementById('personaSueldoSemanal').value = '';
+    document.getElementById('personaSueldoHora').value = '';
+    limpiarEditorHorario();
     const primerRol = (roles || [])[0];
     renderPermisosAdicionales(primerRol ? primerRol.idRol : null, []);
   }
@@ -326,16 +349,18 @@ function abrirModal(id) {
 }
 
 async function guardarPersona() {
+  if (!state.editingId) actualizarUsuarioAutomatico();
   const data = {
     nombre: document.getElementById('personaNombre').value.trim(),
-    apellido: document.getElementById('personaApellido').value.trim(),
-    telefono: document.getElementById('personaTelefono').value.trim(),
+     apellido: document.getElementById('personaApellido').value.trim(),
+     telefono: document.getElementById('personaTelefono').value.trim(),
     usuario: document.getElementById('personaUsuario').value.trim(),
     password: document.getElementById('personaPassword').value,
     idRol: Number(document.getElementById('personaRol').value),
     permisosAdicionales: Array.from(document.querySelectorAll('.permiso-check:checked:not(:disabled)'))
       .map(cb => Number(cb.dataset.id)),
     activa: document.getElementById('personaActiva').checked,
+    sueldoSemanal: Number(document.getElementById('personaSueldoSemanal').value) || 0,
   };
 
   if (!data.nombre || !data.apellido || !data.usuario) {
@@ -352,16 +377,134 @@ async function guardarPersona() {
   }
 
   try {
+    const horario = obtenerHorarioUsuario(data.usuario);
+    const sueldoHora = calcularSueldoHora(data.sueldoSemanal, horario);
+    document.getElementById('personaSueldoHora').value = sueldoHora || '';
     if (state.editingId) {
       await API.put('/personas/' + state.editingId, data);
+      await guardarHorarioUsuario(state.editingId, horario);
       Utils.showToast('Usuario actualizado', 'success');
     } else {
-      await API.post('/personas', data);
+      const created = await API.post('/personas', data);
+      const newId = created?.idPersona;
+      if (created?.usuario) {
+        data.usuario = created.usuario;
+        horario.nombre = 'Horario - ' + created.usuario;
+        document.getElementById('personaUsuario').value = created.usuario;
+      }
+      if (newId) await guardarHorarioUsuario(newId, horario);
       Utils.showToast('Usuario creado', 'success');
     }
     bootstrap.Modal.getInstance(document.getElementById('personaModal'))?.hide();
     cargarPersonas(state.currentPage);
   } catch (err) { Utils.showToast(err.message, 'error'); }
+}
+
+function actualizarUsuarioAutomatico() {
+  if (state.editingId) return;
+  const nombre = document.getElementById('personaNombre')?.value.trim() || '';
+  const apellido = document.getElementById('personaApellido')?.value.trim() || '';
+  const primerNombre = normalizarUsuario(nombre.split(/\s+/)[0] || '');
+  const primerApellido = normalizarUsuario(apellido.split(/\s+/)[0] || '');
+  if (!primerNombre || !primerApellido) {
+    document.getElementById('personaUsuario').value = '';
+    return;
+  }
+  const base = primerNombre.charAt(0) + primerApellido;
+  const existentes = new Set((state.data || []).map(p => String(p.usuario || '').toLowerCase()));
+  let usuario = base;
+  let consecutivo = 2;
+  while (existentes.has(usuario.toLowerCase())) usuario = base + consecutivo++;
+  document.getElementById('personaUsuario').value = usuario;
+}
+
+function normalizarUsuario(value) {
+  return value.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-zA-Z0-9]/g, '').toLowerCase();
+}
+
+function actualizarSueldoHoraAutomatico() {
+  const semanal = Number(document.getElementById('personaSueldoSemanal')?.value) || 0;
+  let minutos = 0;
+  document.querySelectorAll('.horario-persona-dia').forEach(row => {
+    if (!row.querySelector('.hp-activo')?.checked) return;
+    const entrada = convertirHoraAMinutos(row.querySelector('.hp-entrada')?.value);
+    const salida = convertirHoraAMinutos(row.querySelector('.hp-salida')?.value);
+    if (entrada == null || salida == null || salida <= entrada) return;
+    let jornada = salida - entrada;
+    const breakInicio = convertirHoraAMinutos(row.querySelector('.hp-break-in')?.value);
+    const breakFin = convertirHoraAMinutos(row.querySelector('.hp-break-out')?.value);
+    if (breakInicio != null && breakFin != null && breakFin > breakInicio) jornada -= breakFin - breakInicio;
+    if (jornada > 0) minutos += jornada;
+  });
+  const horas = minutos / 60;
+  document.getElementById('personaSueldoHora').value = semanal > 0 && horas > 0 ? (semanal / horas).toFixed(2) : '';
+}
+
+function calcularSueldoHora(sueldoSemanal, horario) {
+  const minutos = (horario?.dias || []).reduce((total, dia) => {
+    const entrada = convertirHoraAMinutos(dia.entrada);
+    const salida = convertirHoraAMinutos(dia.salida);
+    if (entrada == null || salida == null || salida <= entrada) return total;
+    const descansos = (dia.breaks || []).reduce((sum, descanso) => {
+      const inicio = convertirHoraAMinutos(descanso.inicio);
+      const fin = convertirHoraAMinutos(descanso.fin);
+      return inicio != null && fin != null && fin > inicio ? sum + fin - inicio : sum;
+    }, 0);
+    return total + Math.max(0, salida - entrada - descansos);
+  }, 0);
+  const horas = minutos / 60;
+  return Number(sueldoSemanal) > 0 && horas > 0 ? Number((Number(sueldoSemanal) / horas).toFixed(2)) : 0;
+}
+
+function convertirHoraAMinutos(value) {
+  if (!value) return null;
+  const [horas, minutos] = String(value).split(':').map(Number);
+  return Number.isFinite(horas) && Number.isFinite(minutos) ? horas * 60 + minutos : null;
+}
+
+function limpiarEditorHorario() {
+  document.querySelectorAll('.horario-persona-dia').forEach(row => {
+    const check = row.querySelector('.hp-activo');
+    check.checked = false;
+    row.querySelectorAll('input[type="time"]').forEach(input => { input.value = ''; input.disabled = true; });
+  });
+}
+
+function cargarEditorHorario(horario) {
+  limpiarEditorHorario();
+  (horario?.dias || []).forEach(dia => {
+    const row = document.querySelector(`.horario-persona-dia[data-dia="${dia.dia}"]`);
+    if (!row) return;
+    row.querySelector('.hp-activo').checked = true;
+    row.querySelector('.hp-entrada').value = (dia.entrada || '').substring(0, 5);
+    row.querySelector('.hp-salida').value = (dia.salida || '').substring(0, 5);
+    row.querySelector('.hp-break-in').value = (dia.breaks?.[0]?.inicio || '').substring(0, 5);
+    row.querySelector('.hp-break-out').value = (dia.breaks?.[0]?.fin || '').substring(0, 5);
+    row.querySelectorAll('input[type="time"]').forEach(input => input.disabled = false);
+  });
+  actualizarSueldoHoraAutomatico();
+}
+
+function obtenerHorarioUsuario(nombreUsuario) {
+  const dias = [];
+  document.querySelectorAll('.horario-persona-dia').forEach(row => {
+    const activo = row.querySelector('.hp-activo').checked;
+    if (!activo) return;
+    const entrada = row.querySelector('.hp-entrada').value;
+    const salida = row.querySelector('.hp-salida').value;
+    const breakInicio = row.querySelector('.hp-break-in').value;
+    const breakFin = row.querySelector('.hp-break-out').value;
+    if (!entrada || !salida || entrada >= salida) throw new Error('Completa correctamente la entrada y salida de ' + row.dataset.dia);
+    if ((breakInicio && !breakFin) || (!breakInicio && breakFin) || (breakInicio && breakInicio >= breakFin)) throw new Error('El descanso de ' + row.dataset.dia + ' es inválido');
+    dias.push({ dia: row.dataset.dia, entrada, salida, breaks: breakInicio ? [{ inicio: breakInicio, fin: breakFin }] : [] });
+  });
+  if (!dias.length) throw new Error('Selecciona al menos un día para el horario del usuario');
+  return { nombre: 'Horario - ' + nombreUsuario, dias };
+}
+
+async function guardarHorarioUsuario(personaId, horarioData) {
+  const horario = await API.post('/horarios', horarioData);
+  await API.guardarHorarioEmpleado(personaId, { horarioId: horario.idHorario });
 }
 
 async function confirmarEliminar(id) {
