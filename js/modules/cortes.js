@@ -236,7 +236,6 @@ async function verCorte(id) {
           </table>
         </div>
       </div>
-      ${corte.anticipos && corte.anticipos.length > 0 ? `<div class="col-12"><div class="panel-card p-3"><h6 class="fw-semibold mb-2">Anticipos en ventas a crédito</h6><div class="table-responsive"><table class="table table-sm table-custom mb-0"><thead><tr><th>Venta</th><th>Cliente</th><th>Fecha</th><th>Forma de pago</th><th class="text-end">Monto</th></tr></thead><tbody>${corte.anticipos.map(a => `<tr><td>#${a.idVenta || '-'}</td><td>${Utils.esc(a.cliente || '-')}</td><td>${Utils.formatDateTime(a.fecha)}</td><td>${Utils.esc(a.tipoPago || '-')}</td><td class="text-end fw-semibold">${Utils.formatMonto(a.monto || 0)}</td></tr>`).join('')}<tr class="fw-bold"><td colspan="4">Total anticipos</td><td class="text-end">${Utils.formatMonto(corte.totalAnticipos || 0)}</td></tr></tbody></table></div></div></div>` : ''}
       ${puedeVerMovimientos() ? `
       <div class="col-12">
         <div class="panel-card p-3">
@@ -511,17 +510,11 @@ async function reimprimirCorte(formato = 'carta') {
     <tr><td>Total Ingresos</td><td style="color:#059669">+${Utils.formatMonto(corte.totalIngresos || 0)}</td></tr>
     <tr><td>Total Egresos</td><td style="color:#dc2626">-${Utils.formatMonto(corte.totalEgresos || 0)}</td></tr>
     <tr><td>Abonos (Cr\u00e9ditos)</td><td style="color:#0891b2">+${Utils.formatMonto(corte.totalAbonos || 0)}</td></tr>
-    <tr><td>Anticipos en ventas a cr\u00e9dito</td><td style="color:#7c3aed">+${Utils.formatMonto(corte.totalAnticipos || 0)}</td></tr>
     <tr><td>Total Gastos</td><td style="color:#dc2626">-${Utils.formatMonto(corte.totalGastos || 0)}</td></tr>
      <tr class="total-row"><td>Efectivo esperado</td><td>${Utils.formatMonto(corte.saldoEsperado || 0)}</td></tr>
      <tr><td>Efectivo contado</td><td>${corte.totalReal != null ? Utils.formatMonto(corte.totalReal) : 'Pendiente de conteo'}</td></tr>
      <tr><td>Diferencia</td><td>${corte.diferencia != null ? ((corte.diferencia >= 0 ? '+' : '') + Utils.formatMonto(corte.diferencia)) : 'Pendiente de conteo'}</td></tr>
    </table>
-   ${corte.anticipos && corte.anticipos.length > 0 ? `
-   <div class="divider"></div><div class="section-title">Anticipos en ventas a crédito</div>
-   <table class="data-table" style="font-size:11px"><tr style="font-weight:bold;border-bottom:1px solid #000"><td>Venta / cliente</td><td>Forma de pago</td><td>Monto</td></tr>
-   ${corte.anticipos.map(a => `<tr><td>Venta #${a.idVenta || '-'}<br>${Utils.esc(a.cliente || '-')}</td><td>${Utils.esc(a.tipoPago || '-')}</td><td>${Utils.formatMonto(a.monto || 0)}</td></tr>`).join('')}
-   <tr class="total-row"><td colspan="2">Total anticipos</td><td>${Utils.formatMonto(corte.totalAnticipos || 0)}</td></tr></table>` : ''}
    ${corte.detallePagos && corte.detallePagos.length > 0 ? `
   <div class="divider"></div>
   <div class="section-title">Desglose por Forma de Pago</div>

@@ -1529,16 +1529,10 @@ function imprimirTicketCorte(corte) {
     <tr><td>Total Ingresos</td><td style="color:#059669">+${Utils.formatMonto(corte.totalIngresos || 0)}</td></tr>
     <tr><td>Total Egresos</td><td style="color:#dc2626">-${Utils.formatMonto(corte.totalEgresos || 0)}</td></tr>
     <tr><td>Abonos (Cr\u00e9ditos)</td><td style="color:#0891b2">+${Utils.formatMonto(corte.totalAbonos || 0)}</td></tr>
-    <tr><td>Anticipos en ventas a cr\u00e9dito</td><td style="color:#7c3aed">+${Utils.formatMonto(corte.totalAnticipos || 0)}</td></tr>
      <tr class="total-row"><td>Efectivo esperado</td><td>${Utils.formatMonto(corte.saldoEsperado || 0)}</td></tr>
      <tr><td>Efectivo contado</td><td>${corte.totalReal != null ? Utils.formatMonto(corte.totalReal) : 'Pendiente de conteo'}</td></tr>
      <tr><td>Diferencia</td><td>${corte.diferencia != null ? ((corte.diferencia >= 0 ? '+' : '') + Utils.formatMonto(corte.diferencia)) : 'Pendiente de conteo'}</td></tr>
    </table>
-   ${corte.anticipos && corte.anticipos.length > 0 ? `
-   <div class="divider"></div><div class="section-title">Anticipos en ventas a crédito</div>
-   <table class="data-table" style="font-size:11px"><tr style="font-weight:bold;border-bottom:1px solid #000"><td>Venta / cliente</td><td>Forma de pago</td><td>Monto</td></tr>
-   ${corte.anticipos.map(a => `<tr><td>Venta #${a.idVenta || '-'}<br>${Utils.esc(a.cliente || '-')}</td><td>${Utils.esc(a.tipoPago || '-')}</td><td>${Utils.formatMonto(a.monto || 0)}</td></tr>`).join('')}
-   <tr class="total-row"><td colspan="2">Total anticipos</td><td>${Utils.formatMonto(corte.totalAnticipos || 0)}</td></tr></table>` : ''}
    ${corte.detallePagos && corte.detallePagos.length > 0 ? `
   <div class="divider"></div>
   <div class="section-title">Desglose por Forma de Pago</div>
@@ -1614,8 +1608,10 @@ async function guardarEsperaActiva() {
   if (!state.activeEsperaId) return;
 
   if (state.cart.length === 0) {
+    const motivo = await Utils.promptInput('Eliminar venta en espera', 'Indica el motivo de la cancelación', '');
+    if (motivo === null || !motivo.trim()) return;
     try {
-      await API.post('/ventas/' + state.activeEsperaId + '/cancelar-espera', {});
+      await API.post('/ventas/' + state.activeEsperaId + '/cancelar-espera', { motivo: motivo.trim() });
     } catch (_) {}
     state.activeEsperaId = null;
     await cargarEsperas();
@@ -1899,7 +1895,6 @@ async function previewCorte() {
           <div class="text-danger fw-semibold">-${Utils.formatMonto(corte.totalGastos)}</div>
         </div></div>
       </div>
-      ${corte.anticipos && corte.anticipos.length > 0 ? `<hr><h6 class="fw-semibold">Anticipos en ventas a crédito</h6><div class="table-responsive"><table class="table table-sm table-custom"><thead><tr><th>Venta</th><th>Cliente</th><th>Forma de pago</th><th class="text-end">Monto</th></tr></thead><tbody>${corte.anticipos.map(a => `<tr><td>#${a.idVenta || '-'}</td><td>${Utils.esc(a.cliente || '-')}</td><td>${Utils.esc(a.tipoPago || '-')}</td><td class="text-end">${Utils.formatMonto(a.monto || 0)}</td></tr>`).join('')}<tr class="fw-bold"><td colspan="3">Total anticipos</td><td class="text-end">${Utils.formatMonto(corte.totalAnticipos || 0)}</td></tr></tbody></table></div>` : ''}
       <hr>
       <h6 class="fw-semibold"><i class="fas fa-money-bill-wave me-1" style="color:var(--primary)"></i>Gastos del per\u00edodo</h6>
       ${gastosHtml}
@@ -2058,8 +2053,10 @@ async function eliminarEspera(idVenta) {
     'Se eliminar\u00e1 la cuenta de ' + (venta?.clienteNombre || 'Mostrador')
     + ' por ' + Utils.formatMonto(venta?.total != null ? venta.total : 0) + '. \u00bfContinuar?');
   if (!ok) return;
+  const motivo = await Utils.promptInput('Eliminar venta en espera', 'Indica el motivo de la cancelación', '');
+  if (motivo === null || !motivo.trim()) return;
   try {
-    await API.post('/ventas/' + ventaId + '/cancelar-espera', {});
+    await API.post('/ventas/' + ventaId + '/cancelar-espera', { motivo: motivo.trim() });
     if (state.activeEsperaTab === ventaId) state.activeEsperaTab = null;
     if (state.activeEsperaId === ventaId) {
       state.activeEsperaId = null;
@@ -2147,6 +2144,7 @@ async function abrirCancelarVentaModal() {
   if (!state.caja) return;
   state.cancelarSelectedId = null;
   state.cancelarAccion = null;
+  state.cancelarMotivo = '';
   document.getElementById('btnConfirmarCancelarPOS').classList.add('d-none');
   document.getElementById('posCancelarEmpty').classList.add('d-none');
   document.getElementById('posCancelarPanel').classList.add('d-none');
@@ -2231,7 +2229,9 @@ async function cancelarAbonoPOS(idMovimiento) {
       const ok = await Utils.confirm('Se cancelará el abono de ' + (movimiento.clienteNombre || 'Cliente') +
         ' al crédito #' + movimiento.idCredito + ' y se revertirá el ingreso de caja.', 'Cancelar abono');
       if (!ok) return;
-      await API.post('/cajas/movimientos/' + idMovimiento + '/cancelar', {});
+      const motivo = await Utils.promptInput('Cancelar abono', 'Indica el motivo de la cancelación', '');
+      if (motivo === null || !motivo.trim()) return;
+      await API.post('/cajas/movimientos/' + idMovimiento + '/cancelar', { motivo: motivo.trim() });
       Utils.showToast('Abono cancelado correctamente', 'success');
     } else if (movimiento.estadoCancelacion === 'SOLICITADA') {
       const codigo = await Utils.promptInput('Código de autorización', 'Ingresa el código generado por el administrador', '');
@@ -2290,6 +2290,7 @@ async function prepararAccionCancelar() {
 
   if (venta && venta.estado === 'SOLICITADA_CANCELACION') {
     state.cancelarAccion = 'autorizar';
+    state.cancelarMotivo = (venta.motivoCancelacion || '').trim();
     info.textContent = 'Ya existe una solicitud de cancelaci\u00f3n pendiente. Ingresa el c\u00f3digo que el administrador gener\u00f3 en el m\u00f3dulo de Autorizaciones.';
     motivoGroup.classList.add('d-none');
     codigoGroup.classList.remove('d-none');
@@ -2322,7 +2323,7 @@ async function confirmarCancelarVenta() {
         ? await Utils.promptInput('Cancelar venta', 'Indica el motivo de cancelación', '') : null;
       if (state.cancelarAccion === 'directa' && (motivo === null || !motivo.trim())) return;
       await API.post('/ventas/' + id + '/cancelar', codigo
-        ? { codigo }
+        ? { codigo, motivo: state.cancelarMotivo }
         : state.cancelarAccion === 'directa' ? { motivo: motivo.trim() } : {});
       Utils.showToast('Venta #' + id + ' cancelada', 'success');
     } else {

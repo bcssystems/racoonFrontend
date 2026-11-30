@@ -250,7 +250,7 @@ function renderCreditos() {
       c.estado === 'PAGADO' ? 'bg-success' :
       c.estado === 'VENCIDO' ? 'bg-danger' : 'bg-secondary';
     return `<tr>
-      <td>${c.idCredito}</td>
+       <td>${Utils.esc(c.folio || '-')}</td>
       <td>#${c.folioVenta || c.idVenta}</td>
       <td class="text-end">${Utils.formatMonto(c.montoOriginal || 0)}<small class="d-block text-muted">Capital: ${Utils.formatMonto(c.capitalFinanciado != null ? c.capitalFinanciado : c.montoOriginal || 0)}<br>Interés: ${Utils.formatMonto(c.interesTotal || 0)}</small></td>
        <td class="text-end fw-semibold">${Utils.formatMonto(c.saldoPendiente || 0)}</td>
@@ -316,17 +316,29 @@ function abrirAccionesCredito(anchor, credito) {
 async function verParcialidades(credito) {
   try {
     const parcialidades = await API.get('/creditos/' + credito.idCredito + '/parcialidades');
-    const filas = (parcialidades || []).map(p => '<tr>' +
-      '<td>' + p.numero + '</td>' +
-      '<td>' + (p.fechaVencimiento ? new Date(p.fechaVencimiento).toLocaleDateString() : '-') + '</td>' +
-      '<td class="text-end">' + Utils.formatMonto(p.capitalProgramado || 0) + '</td>' +
-      '<td class="text-end">' + Utils.formatMonto(p.interesProgramado || 0) + '</td>' +
-      '<td class="text-end">' + Utils.formatMonto((p.capitalProgramado || 0) + (p.interesProgramado || 0)) + '</td>' +
-      '<td><span title="' + (p.estado === 'PARCIAL' ? 'Tiene pagos aplicados, pero aún tiene saldo pendiente' : p.estado === 'PENDIENTE' ? 'No tiene pagos aplicados' : 'Capital e interés cubiertos') + '" class="badge ' + (p.estado === 'PAGADA' ? 'bg-success' : 'bg-warning text-dark') + '">' + (p.estado === 'PARCIAL' ? 'PARCIAL (con abonos)' : p.estado) + '</span></td>' +
-      '</tr>').join('');
+    const filas = (parcialidades || []).map(p => {
+      const totalProgramado = (p.capitalProgramado || 0) + (p.interesProgramado || 0);
+      const totalPagado = (p.capitalPagado || 0) + (p.interesPagado || 0);
+      const saldo = Math.max(0, totalProgramado - totalPagado);
+      const estadoTexto = p.estado === 'PARCIAL' ? 'PARCIAL (con abonos)' : p.estado;
+      const estadoTitulo = p.estado === 'PARCIAL'
+        ? 'Tiene pagos aplicados, pero aún tiene saldo pendiente'
+        : p.estado === 'PENDIENTE' ? 'No tiene pagos aplicados' : 'Capital e interés cubiertos';
+      const estadoClase = p.estado === 'PAGADA' ? 'bg-success' : p.estado === 'PARCIAL' ? 'bg-info text-dark' : 'bg-warning text-dark';
+      return '<tr>' +
+        '<td>' + p.numero + '</td>' +
+        '<td>' + (p.fechaVencimiento ? new Date(p.fechaVencimiento).toLocaleDateString() : '-') + '</td>' +
+        '<td class="text-end">' + Utils.formatMonto(p.capitalProgramado || 0) + '</td>' +
+        '<td class="text-end">' + Utils.formatMonto(p.interesProgramado || 0) + '</td>' +
+        '<td class="text-end">' + Utils.formatMonto(totalProgramado) + '</td>' +
+        '<td class="text-end fw-semibold text-success">' + Utils.formatMonto(totalPagado) + '</td>' +
+        '<td class="text-end">' + Utils.formatMonto(saldo) + '</td>' +
+        '<td><span title="' + estadoTitulo + '" class="badge ' + estadoClase + '">' + estadoTexto + '</span></td>' +
+        '</tr>';
+    }).join('');
     Utils.showDialog('Parcialidades del crédito #' + credito.idCredito,
       '<div class="small mb-2">Interés mensual: <strong>' + (credito.porcentajeInteres || 0) + '%</strong> | Saldo de interés: <strong>' + Utils.formatMonto(credito.saldoInteres || 0) + '</strong></div>' +
-      '<div class="table-responsive"><table class="table table-sm"><thead><tr><th>#</th><th>Fecha</th><th class="text-end">Capital</th><th class="text-end">Interés</th><th class="text-end">Total</th><th>Estado</th></tr></thead><tbody>' + (filas || '<tr><td colspan="6">Sin parcialidades</td></tr>') + '</tbody></table></div>');
+      '<div class="table-responsive"><table class="table table-sm"><thead><tr><th>#</th><th>Fecha</th><th class="text-end">Capital</th><th class="text-end">Interés</th><th class="text-end">Total</th><th class="text-end">Pagado / abonado</th><th class="text-end">Saldo</th><th>Estado</th></tr></thead><tbody>' + (filas || '<tr><td colspan="8">Sin parcialidades</td></tr>') + '</tbody></table></div>');
   } catch (err) { Utils.showToast(err.message, 'error'); }
 }
 

@@ -257,7 +257,8 @@ async function autorizar(id) {
   const ok = await Utils.confirm('Autorizar la cancelaci&oacute;n de la venta #' + id + '? Se revertir&aacute; el stock, el saldo de la caja y el cr&eacute;dito en su caso.', 'Autorizar cancelaci&oacute;n');
   if (!ok) return;
   try {
-    await API.post('/ventas/' + id + '/cancelar', {});
+    const venta = state.pendientes.find(v => v.idVenta === id);
+    await API.post('/ventas/' + id + '/cancelar', { motivo: (venta?.motivoCancelacion || '').trim() });
     Utils.showToast('Venta #' + id + ' cancelada exitosamente', 'success');
     cargarPendientes();
   } catch (err) { Utils.showToast(err.message, 'error'); }

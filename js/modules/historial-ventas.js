@@ -245,7 +245,8 @@ async function autorizarCancelacion(id) {
   const ok = await Utils.confirm('Autorizar la cancelaci\u00f3n de la venta #' + id + '? Se revertir\u00e1 el stock.');
   if (!ok) return;
   try {
-    await API.post('/ventas/' + id + '/cancelar', {});
+    const venta = await API.get('/ventas/' + id);
+    await API.post('/ventas/' + id + '/cancelar', { motivo: (venta?.motivoCancelacion || '').trim() });
     Utils.showToast('Venta cancelada exitosamente', 'success');
     buscar(state.page);
   } catch (err) { Utils.showToast(err.message, 'error'); }

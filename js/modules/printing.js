@@ -564,10 +564,11 @@ export function printRemisionVenta(venta, opts) {
     const dSubtotal = d.subtotal || (d.cantidad * d.precioUnitario) || 0;
     const nombre = Utils.esc(d.productoNombre || d.descripcion || 'Producto');
     const unidad = (d.unidadMedida || 'UNIDAD').toLowerCase();
+    const sku = d.productoSku ? '<br><span class="detalle-attrs">SKU: ' + Utils.esc(d.productoSku) + '</span>' : '';
     const attrs = d.atributosText ? '<br><span class="detalle-attrs">' + Utils.esc(d.atributosText) + '</span>' : '';
     return `
     <tr class="detalle-row">
-      <td>${nombre}${attrs}</td>
+      <td>${nombre}${sku}${attrs}</td>
       <td class="center">${d.cantidad}</td>
       <td class="center small">${Utils.esc(unidad)}</td>
       <td class="right">${Utils.formatMonto(d.precioUnitario || 0)}</td>
