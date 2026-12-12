@@ -306,11 +306,31 @@ function abrirAccionesCredito(anchor, credito) {
       if (cliente) abonarEnPOS(state.selectedClienteId, cliente, credito.idCredito);
     }
   });
+  if (Utils.hasPermiso('CREDITOS_CANCELAR') && (credito.estado === 'ACTIVO' || credito.estado === 'VENCIDO')) items.push({
+    icon: 'fa-ban', text: 'Cancelar crédito', color: 'var(--danger)',
+    onClick: () => cancelarCredito(credito)
+  });
   if (Utils.hasPermiso('CREDITOS_CONDONAR_INTERES') && (credito.saldoInteres || 0) > 0) items.push({
     icon: 'fa-hand-holding-dollar', text: 'Condonar intereses', color: 'var(--warning)',
     onClick: () => condonarIntereses(credito)
   });
   Utils.abrirMenuKebab(anchor, items);
+}
+
+async function cancelarCredito(credito) {
+  const confirmar = await Utils.confirm(
+    'Se cancelará el crédito ' + (credito.folio || '#' + credito.idCredito) + '. Esta acción no se puede deshacer.',
+    'Cancelar crédito'
+  );
+  if (!confirmar) return;
+  const motivo = await Utils.promptInput('Motivo de cancelación', 'Indica el motivo de la cancelación', '');
+  if (motivo === null || !motivo.trim()) return;
+  try {
+    await API.post('/creditos/' + credito.idCredito + '/cancelar', { motivo: motivo.trim() });
+    Utils.showToast('Crédito cancelado correctamente', 'success');
+    await cargarCreditosCliente(state.selectedClienteId);
+    await cargarClientesCredito();
+  } catch (err) { Utils.showToast(err.message, 'error'); }
 }
 
 async function verParcialidades(credito) {
